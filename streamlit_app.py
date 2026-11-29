@@ -2228,19 +2228,27 @@ with st.container(key="project_workspace"):
         elif clean_name in saved_projects:
             st.warning(f"A project named {clean_name} already exists.")
         else:
-            renamed_project = saved_projects.pop(old_name)
+            renamed_library = dict(saved_projects)
+            renamed_project = dict(renamed_library.pop(old_name))
             renamed_project["updated_at"] = datetime.now(timezone.utc).isoformat()
-            saved_projects[clean_name] = renamed_project
-            st.session_state["project_library"] = saved_projects
+            renamed_library[clean_name] = renamed_project
             try:
-                persist_saved_scenarios(saved_projects)
-            except OSError:
-                pass
-            st.session_state["active_project_name"] = clean_name
-            st.session_state["econ_scenario_name"] = clean_name
-            st.session_state["_pending_project_select"] = clean_name
-            st.session_state["_project_flash"] = f"Project renamed: {old_name} → {clean_name}"
-            st.rerun()
+                persist_saved_scenarios(renamed_library)
+            except (OSError, CloudError) as exc:
+                detail = st.session_state.get("_storage_error") or str(exc)
+                st.warning(
+                    "Rename was not saved. The original project is unchanged. "
+                    + detail
+                )
+            else:
+                st.session_state["project_library"] = renamed_library
+                st.session_state["active_project_name"] = clean_name
+                st.session_state["econ_scenario_name"] = clean_name
+                st.session_state["_pending_project_select"] = clean_name
+                st.session_state["_project_flash"] = (
+                    f"Project renamed: {old_name} → {clean_name}"
+                )
+                st.rerun()
 
     if delete_project_clicked and not is_new_project:
         st.session_state["_confirm_delete_project"] = selected_project
