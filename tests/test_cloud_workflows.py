@@ -101,6 +101,32 @@ def test_failed_save_preserves_draft_reports_warning_and_can_retry(cloud_app):
     assert "_storage_error" not in at.session_state
 
 
+def test_failed_rename_keeps_original_project_and_can_retry(cloud_app):
+    create, database, options = cloud_app
+    at = create()
+    sign_in(at)
+    create_project(at, "Original name")
+
+    options["offline"] = True
+    at.text_input(key="project_name_input").set_value("Renamed project")
+    next(button for button in at.button if button.label == "Rename").click().run()
+
+    assert not at.exception
+    assert "Original name" in at.session_state["project_library"]
+    assert "Renamed project" not in at.session_state["project_library"]
+    assert "Original name" in database["owner@example.test"][0]
+    assert "Renamed project" not in database["owner@example.test"][0]
+    assert any("Rename was not saved" in item.value for item in at.warning)
+
+    options["offline"] = False
+    at.text_input(key="project_name_input").set_value("Renamed project")
+    click(at, "Rename")
+    assert "Original name" not in at.session_state["project_library"]
+    assert "Renamed project" in at.session_state["project_library"]
+    assert "Original name" not in database["owner@example.test"][0]
+    assert "Renamed project" in database["owner@example.test"][0]
+
+
 def test_stale_tab_preserves_newer_save_and_local_draft(cloud_app):
     create, database, _ = cloud_app
     first, second = create(), create()
