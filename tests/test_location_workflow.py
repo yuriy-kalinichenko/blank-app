@@ -124,6 +124,18 @@ def test_economics_matches_independent_baseline_and_fallbacks_are_labelled(app_t
     assert len(at.tabs) == 6
 
 
+def test_project_card_exposes_logistics_cost_used_in_ebitda(app_test):
+    at = app_test
+    at.selectbox(key="project_selector").select("Karavan Mall, Kyiv - Base").run()
+
+    metrics = {metric.label: metric.value for metric in at.metric}
+
+    assert metrics["Annual rent / year"] == "270,000 EUR"
+    assert metrics["Local logistics / year"] == "20,000 EUR"
+    assert metrics["Utilities & maintenance / year"] == "120,000 EUR"
+    assert metrics["Annual payroll"] == "250,000 EUR"
+
+
 def test_create_save_load_and_rename_project(app_test):
     at = app_test
     click(at, "＋ New project")

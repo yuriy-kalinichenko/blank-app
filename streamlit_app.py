@@ -2339,6 +2339,7 @@ analysis_slot = st.container(key="site_results")
 active_project_for_card = st.session_state.get("active_project_name")
 if active_project_for_card and active_project_for_card in saved_projects:
     card_project = saved_projects[active_project_for_card]
+    card_currency = str(card_project.get("currency") or "EUR")
     card_area = float(card_project.get("area") or 0)
     card_rent = float(card_project.get("rent") or 0)
     card_sales = float(card_project.get("annual_sales") or 0)
@@ -2391,6 +2392,32 @@ if active_project_for_card and active_project_for_card in saved_projects:
         c6.metric("CAPEX", f"{card_capex:,.0f}" if card_capex > 0 else "—")
         c7.metric("EBITDA", f"{card_ebitda:,.0f}" if card_sales > 0 else "—")
         c8.metric("Stage", card_project.get("stage", "Screening"))
+
+        c9, c10, c11, c12 = st.columns(4)
+        c9.metric(
+            "Annual rent / year",
+            f"{card_annual_rent:,.0f} {card_currency}"
+            if "area" in card_project and "rent" in card_project
+            else "—",
+        )
+        c10.metric(
+            "Annual payroll",
+            f"{card_payroll:,.0f} {card_currency}"
+            if "payroll" in card_project
+            else "—",
+        )
+        c11.metric(
+            "Utilities & maintenance / year",
+            f"{card_utilities:,.0f} {card_currency}"
+            if "utilities" in card_project
+            else "—",
+        )
+        c12.metric(
+            "Local logistics / year",
+            f"{card_logistics:,.0f} {card_currency}"
+            if "logistics" in card_project
+            else "—",
+        )
 
         workflow_bits = []
         if card_project.get("next_action"):
