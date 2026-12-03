@@ -1338,6 +1338,10 @@ def build_project_comparison(projects):
                 "Payback, years": round(payback, 1) if payback is not None else None,
                 "CAPEX": capex or None,
                 "Currency": project.get("currency", "EUR"),
+                "_ebitda_sort": ebitda if sales > 0 else None,
+                "_payback_sort": payback,
+                "_margin_sort": ebitda_margin,
+                "_density_sort": sales_density,
             }
         )
 
@@ -1345,10 +1349,11 @@ def build_project_comparison(projects):
     if df.empty:
         return df
 
-    df["_positive_ebitda"] = df["EBITDA"].fillna(float("-inf")) > 0
-    df["_payback_sort"] = df["Payback, years"].fillna(float("inf"))
-    df["_margin_sort"] = df["EBITDA margin, %"].fillna(float("-inf"))
-    df["_density_sort"] = df["Sales density / m²"].fillna(float("-inf"))
+    # Rank with full-precision calculations; round only the displayed columns.
+    df["_positive_ebitda"] = df["_ebitda_sort"].fillna(float("-inf")) > 0
+    df["_payback_sort"] = df["_payback_sort"].fillna(float("inf"))
+    df["_margin_sort"] = df["_margin_sort"].fillna(float("-inf"))
+    df["_density_sort"] = df["_density_sort"].fillna(float("-inf"))
     df = df.sort_values(
         by=["_positive_ebitda", "_payback_sort", "_margin_sort", "_density_sort"],
         ascending=[False, True, False, False],
@@ -1356,7 +1361,13 @@ def build_project_comparison(projects):
     ).reset_index(drop=True)
     df.insert(0, "Commercial priority", range(1, len(df) + 1))
     return df.drop(
-        columns=["_positive_ebitda", "_payback_sort", "_margin_sort", "_density_sort"]
+        columns=[
+            "_positive_ebitda",
+            "_ebitda_sort",
+            "_payback_sort",
+            "_margin_sort",
+            "_density_sort",
+        ]
     )
 
 def distance_km(lat1, lon1, lat2, lon2):
