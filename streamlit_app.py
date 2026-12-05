@@ -1009,16 +1009,16 @@ def load_saved_scenarios():
     try:
         with open(SCENARIO_FILE, "r", encoding="utf-8") as fh:
             data = json.load(fh)
-        merged = {}
-        if isinstance(data, dict):
-            try:
-                merged.update(validate_project_library(data))
-            except ValueError:
-                pass
-        for name, project in default_scenarios.items():
-            merged.setdefault(name, project)
-        return merged
+        # A valid saved library is authoritative, including an intentionally
+        # empty one after the user deletes the last project. Defaults are only
+        # a first-run/corrupt-file fallback; merging them here would resurrect
+        # a sample project that the user explicitly deleted.
+        if data == {}:
+            return {}
+        return validate_project_library(data)
     except (FileNotFoundError, json.JSONDecodeError, OSError):
+        return default_scenarios
+    except (ValueError, TypeError):
         return default_scenarios
 
 
