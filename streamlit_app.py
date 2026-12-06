@@ -1971,51 +1971,6 @@ render_header()
 
 saved_projects = st.session_state["project_library"]
 
-# One-time recovery for the Karavan baseline if an earlier Workspace Save
-# accidentally replaced its commercial assumptions with zeros.
-for _name, _project in saved_projects.items():
-    _location = str(_project.get("location") or "").lower()
-    _is_karavan = "karavan" in _name.lower() or "karavan" in _location
-    _core_values = [
-        float(_project.get("area") or 0),
-        float(_project.get("rent") or 0),
-        float(_project.get("capex") or 0),
-        float(_project.get("annual_sales") or 0),
-        float(_project.get("gross_margin") or 0),
-    ]
-    if _is_karavan and not all(value > 0 for value in _core_values):
-        _project.update(
-            {
-                "currency": "EUR",
-                "area": 4500.0,
-                "rent": 5.0,
-                "capex": 2500000.0,
-                "annual_sales": 5000000.0,
-                "gross_margin": 50.0,
-                "payroll": 250000.0,
-                "utilities": 120000.0,
-                "logistics": 20000.0,
-                "other_opex": 100000.0,
-                "schema_version": 2,
-                "updated_at": datetime.now(timezone.utc).isoformat(),
-            }
-        )
-        try:
-            persist_saved_scenarios(saved_projects)
-        except OSError:
-            pass
-        st.session_state["_recovered_project_name"] = _name
-
-_recovered_project_name = st.session_state.pop("_recovered_project_name", None)
-if (
-    _recovered_project_name
-    and st.session_state.get("active_project_name") == _recovered_project_name
-):
-    apply_project_to_state(
-        _recovered_project_name,
-        saved_projects[_recovered_project_name],
-    )
-
 PROJECT_SELECTOR_PLACEHOLDER = "— Select project —"
 
 pending_load = st.session_state.pop("_pending_project_load", None)
