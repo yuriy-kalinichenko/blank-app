@@ -50,6 +50,7 @@ The deployed app uses Supabase for authenticated, durable project storage. Open 
 - Save, rename, delete, workflow and commercial changes write to the same private cloud library.
 - Concurrent edits are guarded by a database revision. A stale tab cannot overwrite a newer save. Export its draft, reload the cloud library, then merge deliberately.
 - Failed writes retain the session draft and show an explicit warning, with retry, reload and export controls.
+- Saved commercial assumptions are never replaced automatically from a project name or location. Correct an incomplete project explicitly in its Commercial Economics form.
 - Signing out clears project state and tokens. Passwords are not stored in files or the project library.
 
 In cloud mode the app never reads or writes the old shared `saved_scenarios.json`. Open sessions retain their existing projects for explicit transfer; export them before refreshing or redeploying. If an old server file is the only remaining copy, the operator must recover it privately before restarting that server. Local-only development can use `JUMBO_CLOUD_DISABLED=1`; do not use that setting for a shared deployment.
