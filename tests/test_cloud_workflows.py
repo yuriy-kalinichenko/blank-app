@@ -85,6 +85,32 @@ def test_save_survives_fresh_session_and_other_account_has_no_projects(cloud_app
     assert other.session_state["project_library"] == {}
 
 
+def test_sign_in_does_not_replace_intentionally_empty_karavan_assumptions(cloud_app):
+    create, database, _ = cloud_app
+    original = {
+        "location": "Karavan Mall, Kyiv",
+        "currency": "EUR",
+        "area": 0.0,
+        "rent": 0.0,
+        "capex": 0.0,
+        "annual_sales": 0.0,
+        "gross_margin": 0.0,
+        "payroll": 0.0,
+        "utilities": 0.0,
+        "logistics": 0.0,
+        "other_opex": 0.0,
+        "stage": "Screening",
+        "schema_version": 2,
+    }
+    database["owner@example.test"] = ({"Karavan feasibility draft": deepcopy(original)}, 1)
+
+    at = create()
+    sign_in(at)
+
+    assert database["owner@example.test"] == ({"Karavan feasibility draft": original}, 1)
+    assert at.session_state["project_library"]["Karavan feasibility draft"] == original
+
+
 def test_failed_save_preserves_draft_reports_warning_and_can_retry(cloud_app):
     create, database, options = cloud_app
     at = create()
