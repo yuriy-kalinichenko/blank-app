@@ -71,28 +71,10 @@ def test_workspace_save_preserves_existing_commercial_values():
     assert '"Save to project" action' in source
 
 
-def test_karavan_zeroed_commercial_data_has_recovery_baseline():
+def test_app_has_no_automatic_karavan_record_repair():
     source = APP_PATH.read_text(encoding="utf-8")
-    assert "One-time recovery for the Karavan baseline" in source
-    for snippet in [
-        '"area": 4500.0',
-        '"rent": 5.0',
-        '"capex": 2500000.0',
-        '"annual_sales": 5000000.0',
-        '"gross_margin": 50.0',
-        '"payroll": 250000.0',
-        '"utilities": 120000.0',
-        '"logistics": 20000.0',
-        '"other_opex": 100000.0',
-    ]:
-        assert snippet in source
-
-
-def test_karavan_recovery_handles_partial_zero_state():
-    source = APP_PATH.read_text(encoding="utf-8")
-    assert "not all(value > 0 for value in _core_values)" in source
-    assert 'st.session_state["_recovered_project_name"] = _name' in source
-    assert "apply_project_to_state(" in source
+    assert "One-time recovery for the Karavan baseline" not in source
+    assert 'st.session_state["_recovered_project_name"]' not in source
 
 
 def test_commercial_tab_reads_directly_from_saved_project():
