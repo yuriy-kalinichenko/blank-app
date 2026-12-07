@@ -38,6 +38,39 @@ def test_expired_session_refreshes_before_loading_and_keeps_new_tokens(monkeypat
     assert len(requests) == 2
 
 
+@pytest.mark.parametrize("revision", [True, -1, 1.5, "7", None])
+def test_invalid_loaded_revision_is_rejected_as_unsupported_cloud_data(monkeypatch, revision):
+    def request(req, timeout):
+        return response([{"projects": {"Kyiv": {"area": 4500}}, "revision": revision}])
+
+    monkeypatch.setattr(cloud_storage, "urlopen", request)
+    with pytest.raises(CloudError, match="unsupported format"):
+        CloudClient(CONFIG, session()).load_library()
+
+
+@pytest.mark.parametrize("revision", [True, -1, 1.5, "7", None])
+def test_invalid_save_revision_is_rejected_before_network_write(monkeypatch, revision):
+    requests = []
+    monkeypatch.setattr(cloud_storage, "urlopen", lambda req, timeout: requests.append(req))
+
+    with pytest.raises(ValueError, match="revision"):
+        CloudClient(CONFIG, session()).save_library({"Draft": {}}, revision)
+
+    assert requests == []
+
+
+@pytest.mark.parametrize("revision", [True, -1, 1.5, "7", None])
+def test_invalid_saved_revision_is_not_reused_as_a_lock_token(monkeypatch, revision):
+    monkeypatch.setattr(
+        cloud_storage,
+        "urlopen",
+        lambda req, timeout: response([{"revision": revision}]),
+    )
+
+    with pytest.raises(CloudError, match="unsupported revision"):
+        CloudClient(CONFIG, session()).save_library({"Draft": {}}, 0)
+
+
 def test_concurrent_write_is_rejected_without_an_upsert(monkeypatch):
     requests = []
     def request(req, timeout):
