@@ -18,6 +18,11 @@ class ConflictError(CloudError):
     pass
 
 
+def _valid_revision(value):
+    """A revision is an exact, non-negative integer optimistic-lock token."""
+    return type(value) is int and value >= 0
+
+
 @dataclass(frozen=True)
 class CloudConfig:
     url: str
@@ -112,11 +117,13 @@ class CloudClient:
         if not rows:
             return {}, 0
         row = rows[0]
-        if not isinstance(row.get("projects"), dict) or not isinstance(row.get("revision"), int):
+        if not isinstance(row.get("projects"), dict) or not _valid_revision(row.get("revision")):
             raise CloudError("The cloud library has an unsupported format. Contact the app administrator.")
         return row["projects"], row["revision"]
 
     def save_library(self, projects, revision):
+        if not _valid_revision(revision):
+            raise ValueError("Cloud revision must be a non-negative integer.")
         self._ensure_session()
         if not isinstance(projects, dict):
             raise ValueError("A project library must be an object.")
@@ -131,4 +138,7 @@ class CloudClient:
             rows = self._request("/rest/v1/project_libraries?" + query, "PATCH", {"projects": projects}, authenticated=True)
         if not rows:
             raise ConflictError("The cloud library changed in another session. Export your draft, then reload the cloud library before merging changes.")
-        return rows[0]["revision"]
+        saved_revision = rows[0].get("revision") if isinstance(rows[0], dict) else None
+        if not _valid_revision(saved_revision):
+            raise CloudError("Cloud storage returned an unsupported revision. Reload the cloud library before saving again.")
+        return saved_revision
