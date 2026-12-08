@@ -3685,7 +3685,7 @@ with analysis_slot:
 
                 if ebitda <= 0:
                     st.error(
-                        "Base case EBITDA is negative with the current assumptions."
+                        "Base case EBITDA is non-positive with the current assumptions."
                     )
                 elif payback is not None:
                     st.success(
