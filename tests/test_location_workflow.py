@@ -124,6 +124,28 @@ def test_economics_matches_independent_baseline_and_fallbacks_are_labelled(app_t
     assert len(at.tabs) == 6
 
 
+def test_zero_ebitda_is_not_reported_as_negative(app_test):
+    at = app_test
+    at.selectbox(key="project_selector").select("Karavan Mall, Kyiv - Base").run()
+    analyze(at, "Karavan Mall, Kyiv")
+
+    # Gross profit = 1,520,000 * 50% = 760,000, exactly matching saved fixed OPEX.
+    at.number_input(
+        key="commercial_sales__Karavan_Mall_Kyiv_-_Base"
+    ).set_value(1_520_000.0).run()
+
+    metrics = {metric.label: metric.value for metric in at.metric}
+    assert metrics["Estimated EBITDA"] == "€0"
+    assert any(
+        "non-positive" in error.value.lower()
+        for error in at.error
+    )
+    assert not any(
+        "negative" in error.value.lower()
+        for error in at.error
+    )
+
+
 def test_create_save_load_and_rename_project(app_test):
     at = app_test
     click(at, "＋ New project")
