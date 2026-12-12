@@ -1345,18 +1345,24 @@ def build_project_comparison(projects):
     if df.empty:
         return df
 
+    # A cancelled project remains in the decision history, but it is no longer
+    # an actionable candidate and must not become the portfolio recommendation.
+    df["_priority_eligible"] = df["Stage"] != "Cancelled"
     df["_positive_ebitda"] = df["EBITDA"].fillna(float("-inf")) > 0
     df["_payback_sort"] = df["Payback, years"].fillna(float("inf"))
     df["_margin_sort"] = df["EBITDA margin, %"].fillna(float("-inf"))
     df["_density_sort"] = df["Sales density / m²"].fillna(float("-inf"))
     df = df.sort_values(
-        by=["_positive_ebitda", "_payback_sort", "_margin_sort", "_density_sort"],
-        ascending=[False, True, False, False],
+        by=["_priority_eligible", "_positive_ebitda", "_payback_sort", "_margin_sort", "_density_sort"],
+        ascending=[False, False, True, False, False],
         kind="stable",
     ).reset_index(drop=True)
-    df.insert(0, "Commercial priority", range(1, len(df) + 1))
+    commercial_priority = pd.Series(pd.NA, index=df.index, dtype="Int64")
+    eligible_rows = df.index[df["_priority_eligible"]]
+    commercial_priority.loc[eligible_rows] = range(1, len(eligible_rows) + 1)
+    df.insert(0, "Commercial priority", commercial_priority)
     return df.drop(
-        columns=["_positive_ebitda", "_payback_sort", "_margin_sort", "_density_sort"]
+        columns=["_priority_eligible", "_positive_ebitda", "_payback_sort", "_margin_sort", "_density_sort"]
     )
 
 def distance_km(lat1, lon1, lat2, lon2):
@@ -2426,25 +2432,30 @@ with st.expander("Portfolio · comparison & project pipeline", expanded=False):
         st.markdown("### Portfolio comparison")
         st.caption(
             "Commercial priority uses saved assumptions only: positive EBITDA first, then faster payback, "
-            "higher EBITDA margin and higher sales density. It is a screening order, not a final investment approval."
+            "higher EBITDA margin and higher sales density. Cancelled projects remain in the history but are "
+            "excluded from priority. It is a screening order, not a final investment approval."
         )
 
-        lead = comparison_df.iloc[0]
-        p1, p2, p3, p4 = st.columns(4)
-        p1.metric("Projects compared", len(comparison_df))
-        p2.metric("Commercial priority #1", lead["Project"])
-        p3.metric(
-            "Priority #1 payback",
-            f'{lead["Payback, years"]:.1f} years'
-            if pd.notna(lead["Payback, years"])
-            else "—",
-        )
-        p4.metric(
-            "Priority #1 EBITDA margin",
-            f'{lead["EBITDA margin, %"]:.1f}%'
-            if pd.notna(lead["EBITDA margin, %"])
-            else "—",
-        )
+        priority_projects = comparison_df.dropna(subset=["Commercial priority"])
+        if not priority_projects.empty:
+            lead = priority_projects.iloc[0]
+            p1, p2, p3, p4 = st.columns(4)
+            p1.metric("Projects compared", len(comparison_df))
+            p2.metric("Commercial priority #1", lead["Project"])
+            p3.metric(
+                "Priority #1 payback",
+                f'{lead["Payback, years"]:.1f} years'
+                if pd.notna(lead["Payback, years"])
+                else "—",
+            )
+            p4.metric(
+                "Priority #1 EBITDA margin",
+                f'{lead["EBITDA margin, %"]:.1f}%'
+                if pd.notna(lead["EBITDA margin, %"])
+                else "—",
+            )
+        else:
+            st.info("All saved projects are cancelled, so there is no active commercial priority.")
 
         st.dataframe(
             comparison_df,
