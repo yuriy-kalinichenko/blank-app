@@ -66,7 +66,12 @@ def validate_project_library(payload):
         stage = project.get("stage", "Screening")
         stage = LEGACY_STAGE_MAP.get(stage, stage)
         project["stage"] = stage if stage in ALLOWED_STAGES else "Screening"
-        project["schema_version"] = int(project.get("schema_version") or 2)
+        try:
+            project["schema_version"] = int(project.get("schema_version") or 2)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError(
+                f"Project '{name}' has an invalid schema_version value."
+            ) from exc
         normalized[name] = project
 
     if not normalized:
