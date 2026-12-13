@@ -2,6 +2,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -72,3 +74,17 @@ def test_invalid_stage_is_safely_normalized():
 
     assert imported["Test"]["stage"] == "Screening"
     assert imported["Test"]["schema_version"] == 2
+
+
+def test_invalid_project_schema_version_is_rejected_cleanly():
+    payload = {
+        "projects": {
+            "Damaged schema": {
+                "location": "Synthetic test location",
+                "schema_version": {"unexpected": "object"},
+            }
+        }
+    }
+
+    with pytest.raises(ValueError, match="Damaged schema.*schema_version"):
+        validate_project_library(payload)
