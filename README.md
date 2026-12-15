@@ -70,6 +70,8 @@ In Supabase **Authentication → URL Configuration**, set the Site URL and allow
 - WorldPop 2025 total population inside the displayed catchment polygons.
 - WorldPop age/sex population age 0-18 inside the same catchments.
 - OpenStreetMap retail, competition, parking, roads and public-transport context.
+- The selected store is not counted or drawn a second time as its own competitor;
+  only an exact name match within 50 metres is treated as the target duplicate.
 - Provider fallbacks and diagnostics instead of fabricated values.
 
 ## Commercial screening

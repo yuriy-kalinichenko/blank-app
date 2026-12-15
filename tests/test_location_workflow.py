@@ -28,10 +28,20 @@ def geocode_location(query):
 def fetch_retail_with_fallback(lat, lon, radius=3000):
     if lat < 45 or st.session_state.get("qa_retail_outage"):
         raise RuntimeError("Test retail provider unavailable")
-    return [
+    rows = [
         {"name": "Kyiv toy store", "lat": lat, "lon": lon, "shop": "toys"},
         {"name": "Kyiv parking", "lat": lat, "lon": lon, "amenity": "parking"},
-    ], "Test retail provider", []
+    ]
+    if st.session_state.get("qa_same_name_competitor_far"):
+        rows.append(
+            {
+                "name": "Kyiv toy store",
+                "lat": lat + 0.002,
+                "lon": lon,
+                "shop": "toys",
+            }
+        )
+    return rows, "Test retail provider", []
 
 def fetch_access_with_fallback(lat, lon, radius=1500):
     if lat < 45 or st.session_state.get("qa_access_outage"):
@@ -157,3 +167,26 @@ def test_access_metrics_respect_displayed_radius(app_test):
     metrics = {metric.label: metric.value for metric in at.metric}
     assert metrics["Transit stops / 1.5 km"] == "1"
     assert metrics["Named major roads / 1.5 km"] == "1"
+
+
+def test_selected_store_is_not_counted_as_its_own_competitor(app_test):
+    at = app_test
+    analyze(at, "Kyiv toy store")
+
+    metrics = {metric.label: metric.value for metric in at.metric}
+
+    assert metrics["Direct competitors / 1 km"] == "0"
+    assert metrics["Direct competitors / 3 km"] == "0"
+    assert metrics["Nearest direct competitor"] == "None in 3 km"
+
+
+def test_same_named_store_away_from_target_remains_a_competitor(app_test):
+    at = app_test
+    at.session_state["qa_same_name_competitor_far"] = True
+    analyze(at, "Kyiv toy store")
+
+    metrics = {metric.label: metric.value for metric in at.metric}
+
+    assert metrics["Direct competitors / 1 km"] == "1"
+    assert metrics["Direct competitors / 3 km"] == "1"
+    assert metrics["Nearest direct competitor"] != "0.00 km"
