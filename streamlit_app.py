@@ -1374,6 +1374,25 @@ def distance_km(lat1, lon1, lat2, lon2):
     return 2 * radius * math.asin(math.sqrt(a))
 
 
+def is_selected_site_poi(item, query, display_name, lat, lon, max_distance_km=0.05):
+    """Identify a provider row that duplicates the selected site itself."""
+    item_name = re.sub(
+        r"[^\w]+", " ", str(item.get("name") or "").casefold()
+    ).strip()
+    if not item_name:
+        return False
+
+    selected_names = {
+        re.sub(r"[^\w]+", " ", str(value or "").casefold()).strip()
+        for value in (query, str(display_name or "").split(",", 1)[0])
+    }
+    if item_name not in selected_names:
+        return False
+
+    item_distance = distance_km(lat, lon, item.get("lat"), item.get("lon"))
+    return item_distance is not None and item_distance <= max_distance_km
+
+
 def mapped_venue_name(name, kind, osm_type, osm_id):
     """An identity label is not an invented business name or verified premises."""
     if name:
@@ -2869,7 +2888,17 @@ analysis = st.session_state.get("analysis")
 with analysis_slot:
     if analysis:
         geo = analysis["geo"]
-        retail = analysis["retail"]
+        retail = [
+            item
+            for item in analysis["retail"]
+            if not is_selected_site_poi(
+                item,
+                analysis["query"],
+                geo.get("display_name"),
+                geo["lat"],
+                geo["lon"],
+            )
+        ]
         retail_source = analysis.get("retail_source") or "Unknown"
         population = analysis.get("population", {})
         children_population = analysis.get("children_population", {})
