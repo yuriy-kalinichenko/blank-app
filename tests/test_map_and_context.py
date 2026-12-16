@@ -1,3 +1,4 @@
+import io
 import json
 import math
 import re
@@ -62,6 +63,78 @@ def test_overpass_failure_uses_shared_map_coverage(monkeypatch):
     rows=ns['fetch_golden_context'](41.328,19.818,[{'lat':41.328,'lon':19.818}])
     assert len(rows)==1 and rows[0]['amenity']=='parking'
     assert rows[0]['discovery_source'].startswith('OpenStreetMap Map API')
+
+
+def test_isochrone_normalization_keeps_only_supported_polygon_geometry():
+    source = (
+        Path(__file__).resolve().parents[1] / 'streamlit_app.py'
+    ).read_text().split('for state_key, state_value in BASE_ECON_STATE.items():')[0]
+    ns = {}
+    exec(compile(source, 'streamlit_app.py', 'exec'), ns)
+    polygon = {
+        'type': 'Polygon',
+        'coordinates': [
+            [[30.0, 50.0], [30.1, 50.0], [30.1, 50.1], [30.0, 50.0]]
+        ],
+    }
+    payload = {
+        'type': 'FeatureCollection',
+        'features': [
+            {
+                'type': 'Feature',
+                'properties': {'contour': 10},
+                'geometry': {'type': 'Point', 'coordinates': [30.0, 50.0]},
+            },
+            {
+                'type': 'Feature',
+                'properties': {'contour': 15},
+                'geometry': {'type': 'Polygon', 'coordinates': []},
+            },
+            {
+                'type': 'Feature',
+                'properties': {'contour': 20},
+                'geometry': polygon,
+            },
+        ],
+    }
+
+    normalized = ns['normalize_isochrone_geojson'](payload)
+
+    assert normalized['features'] == [
+        {
+            'type': 'Feature',
+            'properties': {'contour': 20, 'minutes': 20},
+            'geometry': polygon,
+        }
+    ]
+
+
+def test_invalid_isochrone_geometry_is_reported_as_missing(monkeypatch):
+    source = (
+        Path(__file__).resolve().parents[1] / 'streamlit_app.py'
+    ).read_text().split('for state_key, state_value in BASE_ECON_STATE.items():')[0]
+    ns = {}
+    exec(compile(source, 'streamlit_app.py', 'exec'), ns)
+    payload = {
+        'type': 'FeatureCollection',
+        'features': [
+            {
+                'type': 'Feature',
+                'properties': {'contour': minutes},
+                'geometry': {'type': 'Point', 'coordinates': [30.0, 50.0]},
+            }
+            for minutes in ns['DRIVE_TIME_MINUTES']
+        ],
+    }
+    monkeypatch.setattr(
+        ns['urllib'].request,
+        'urlopen',
+        lambda *args, **kwargs: io.BytesIO(json.dumps(payload).encode()),
+    )
+    ns['fetch_drive_time_isochrones'].clear()
+
+    with pytest.raises(RuntimeError, match='missing requested contours'):
+        ns['fetch_drive_time_isochrones'](50.123456, 30.654321)
 
 
 def test_transient_tile_timeout_allows_other_tiles_to_cache_but_blocks_ranking():

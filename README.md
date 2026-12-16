@@ -81,6 +81,8 @@ Saved-project comparison uses only the assumptions stored in each project. The a
 ## Methodology safeguards
 
 - Real routing polygons are distinguished from fallback proxies.
+- Unsupported or empty routing geometries are rejected before a contour can be
+  treated as live.
 - Population and children-demand figures use the same displayed catchment geometry.
 - Missing provider data is shown as unavailable or needing retry rather than invented.
 - Children 0-18 is a demographic demand indicator, not a family or household count.
