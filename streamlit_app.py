@@ -769,7 +769,15 @@ def normalize_isochrone_geojson(payload):
         return normalized
 
     for feature in payload.get("features", []):
-        if not isinstance(feature, dict) or not feature.get("geometry"):
+        if not isinstance(feature, dict):
+            continue
+        geometry = feature.get("geometry")
+        if (
+            not isinstance(geometry, dict)
+            or geometry.get("type") not in {"Polygon", "MultiPolygon"}
+            or not isinstance(geometry.get("coordinates"), list)
+            or not geometry["coordinates"]
+        ):
             continue
         properties = dict(feature.get("properties") or {})
         raw_minutes = properties.get("contour", properties.get("time"))
@@ -782,7 +790,7 @@ def normalize_isochrone_geojson(payload):
         normalized["features"].append(
             {
                 "type": "Feature",
-                "geometry": feature["geometry"],
+                "geometry": geometry,
                 "properties": properties,
             }
         )
