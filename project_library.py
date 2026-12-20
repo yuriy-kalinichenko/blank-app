@@ -64,6 +64,8 @@ def validate_project_library(payload):
             raise ValueError(f"Project '{name}' has an invalid location value.")
 
         stage = project.get("stage", "Screening")
+        if stage is not None and not isinstance(stage, str):
+            raise ValueError(f"Project '{name}' has an invalid stage value.")
         stage = LEGACY_STAGE_MAP.get(stage, stage)
         project["stage"] = stage if stage in ALLOWED_STAGES else "Screening"
         project["schema_version"] = int(project.get("schema_version") or 2)
