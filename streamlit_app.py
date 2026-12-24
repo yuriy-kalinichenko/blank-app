@@ -1383,6 +1383,19 @@ def mapped_venue_name(name, kind, osm_type, osm_id):
     return ""
 
 
+def nominatim_point(item):
+    """Return a geographic point, not merely a pair that float() accepts."""
+    try:
+        raw_lat, raw_lon = item["lat"], item["lon"]
+        if isinstance(raw_lat, bool) or isinstance(raw_lon, bool):
+            return None
+        lat, lon = float(raw_lat), float(raw_lon)
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return None
+    # The inclusive bounds also reject NaN and infinity before distance math.
+    return (lat, lon) if -90 <= lat <= 90 and -180 <= lon <= 180 else None
+
+
 def search_retail_anchors(city_query, limit_per_query=10, include_overpass=True):
     """Discover named retail anchors across the city before scoring them."""
     geocoded = geocode_location(city_query, feature_type="city")
@@ -1500,13 +1513,12 @@ def search_retail_anchors(city_query, limit_per_query=10, include_overpass=True)
             continue
 
         for item in data:
-            try:
-                a_lat = float(item["lat"])
-                a_lon = float(item["lon"])
-            except Exception:
+            point = nominatim_point(item)
+            if point is None:
                 record_discovery_rejection(query_text, item, "invalid_coordinates", city_lat, city_lon)
                 continue
 
+            a_lat, a_lon = point
             d_city = distance_km(city_lat, city_lon, a_lat, a_lon)
             if d_city > 20:
                 record_discovery_rejection(query_text, item, "outside_search_radius", city_lat, city_lon, d_city)
@@ -1629,13 +1641,12 @@ def search_large_retail_destinations(city_query, limit_per_query=40):
             continue
 
         for item in rows:
-            try:
-                d_lat = float(item["lat"])
-                d_lon = float(item["lon"])
-            except Exception:
+            point = nominatim_point(item)
+            if point is None:
                 record_discovery_rejection(query_text, item, "invalid_coordinates", city_lat, city_lon)
                 continue
 
+            d_lat, d_lon = point
             d_city = distance_km(city_lat, city_lon, d_lat, d_lon)
             if d_city is None or d_city > GOLDEN_SEARCH_RADIUS_KM:
                 record_discovery_rejection(query_text, item, "invalid_coordinates" if d_city is None else "outside_search_radius", city_lat, city_lon, d_city)
