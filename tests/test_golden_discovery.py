@@ -86,6 +86,40 @@ def test_distinct_nearby_destinations_survive_deduplication(app):
     assert not app.same_retail_destination(first, {**first, "lat": 41.4})
 
 
+@pytest.mark.parametrize("discovery", ["large", "broad"])
+def test_discovery_rejects_bad_coordinates_without_losing_valid_rows(app, city, monkeypatch, discovery):
+    monkeypatch.setattr(app, "geocode_location", lambda *args, **kwargs: city)
+    sample = {"name": "Synthetic mall", "lat": str(city["lat"]), "lon": str(city["lon"]), "type": "mall"}
+    invalid = [
+        {**sample, "name": "Non-finite mall", "lat": "NaN"},
+        {**sample, "name": "Infinite mall", "lon": "Infinity"},
+        {**sample, "name": "Wrapped longitude mall", "lon": str(city["lon"] + 360)},
+        {**sample, "name": "Wrapped latitude mall", "lat": str(city["lat"] + 360)},
+    ]
+    calls = []
+
+    def search(request, timeout):
+        calls.append(request)
+        # A valid result after the invalid rows must still be processed.
+        return io.BytesIO(json.dumps(invalid + [sample] if len(calls) == 1 else []).encode())
+
+    monkeypatch.setattr(app.urllib.request, "urlopen", search)
+    diagnostics = {}
+    token = app._SCREENING_NETWORK.set(diagnostics)
+    try:
+        if discovery == "large":
+            candidates = app.search_large_retail_destinations("Synthetic city")
+        else:
+            candidates = app.search_retail_anchors("Synthetic city", include_overpass=False)
+    finally:
+        app._SCREENING_NETWORK.reset(token)
+
+    assert [item["name"] for item in candidates] == [sample["name"]]
+    assert [item["reason"] for item in diagnostics["discovery_rejections"]] == [
+        "invalid_coordinates"
+    ] * len(invalid)
+
+
 def test_discovery_inventory_survives_top_five_limit(app, city, malls, monkeypatch):
     monkeypatch.setattr(app, "geocode_location", lambda _, **kwargs: city)
     anchors = [{"name": item["name"], "lat": float(item["lat"]),
