@@ -865,6 +865,17 @@ def drive_time_geometry(geojson, minutes):
     return None
 
 
+def _worldpop_metric(value):
+    """A missing or invalid catchment metric must not be rendered as zero."""
+    if isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) and number >= 0 else None
+
+
 @st.cache_data(ttl=86400)
 def worldpop_population_geojson(geometry, year=2025):
     """Calculate WorldPop population inside an arbitrary polygon geometry."""
@@ -907,9 +918,16 @@ def worldpop_population_geojson(geometry, year=2025):
             result = last_payload.get("result")
             if not isinstance(result, dict):
                 raise RuntimeError(f"WorldPop success response had no result object: {last_payload}")
-            if result.get("total_population") is None:
-                raise RuntimeError(f"WorldPop result had no total_population: {last_payload}")
-            return result
+            population = _worldpop_metric(result.get("total_population"))
+            if population is None:
+                raise RuntimeError("WorldPop returned missing or invalid total_population.")
+            # Optional malformed metrics stay blank while a valid total is usable.
+            return {
+                **result,
+                "total_population": population,
+                "area_km2": _worldpop_metric(result.get("area_km2")),
+                "population_density": _worldpop_metric(result.get("population_density")),
+            }
         if status == "failure":
             raise RuntimeError(last_payload.get("error") or f"WorldPop request failed: {last_payload}")
         time.sleep(1)
