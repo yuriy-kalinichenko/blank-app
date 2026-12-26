@@ -1026,12 +1026,35 @@ def persist_saved_scenarios(data):
     if CLOUD_CONFIG is not None:
         save_cloud_library(CLOUD_CONFIG, data)
         return
+    unavailable = "Local server storage is unavailable. Export a backup."
+    storage_error = unavailable
     try:
-        with open(SCENARIO_FILE, "w", encoding="utf-8") as fh:
+        try:
+            # Read and write through the same handle; opening in r+ does not truncate.
+            fh = open(SCENARIO_FILE, "r+", encoding="utf-8")
+            check_existing = True
+        except FileNotFoundError:
+            fh = open(SCENARIO_FILE, "x", encoding="utf-8")
+            check_existing = False
+        with fh:
+            if check_existing:
+                storage_error = (
+                    "The local project file was not overwritten because it could not be read as a project library. "
+                    "Export a backup, then restore the server file before retrying."
+                )
+                try:
+                    existing = json.load(fh)
+                except (ValueError, RecursionError) as exc:
+                    raise OSError("Could not read the existing project JSON") from exc
+                if not isinstance(existing, dict) or not isinstance(existing.get("projects", {}), dict):
+                    raise OSError("Unrecognized local project library format")
+                fh.seek(0)
+                storage_error = unavailable
             json.dump(data, fh, ensure_ascii=False, indent=2)
+            fh.truncate()
         st.session_state.pop("_storage_error", None)
     except OSError:
-        st.session_state["_storage_error"] = "Local server storage is unavailable. Export a backup."
+        st.session_state["_storage_error"] = storage_error
         raise
 
 
