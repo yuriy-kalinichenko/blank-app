@@ -142,6 +142,37 @@ def test_create_save_load_and_rename_project(app_test):
     assert at.text_input(key="project_next_action").value == "Verify lease"
 
 
+@pytest.mark.parametrize(
+    "contents",
+    [b'{"QA Original": {', b'["unsupported library"]', b'{"projects": null}', b'"\xff"'],
+    ids=["truncated-json", "not-an-object", "invalid-wrapper", "invalid-utf8"],
+)
+def test_local_save_keeps_unreadable_library(app_test, tmp_path, contents):
+    project_file = tmp_path / "projects.json"
+    project_file.write_bytes(contents)
+    app_test.selectbox(key="project_selector").select("QA Second").run()
+    click(app_test, "Save changes")
+
+    assert project_file.read_bytes() == contents
+    assert any("The local project file was not overwritten" in warning.value for warning in app_test.warning)
+    assert not any("Changes saved:" in success.value for success in app_test.success)
+
+
+@pytest.mark.parametrize("contents", [None, b"{}", b'{"projects": {}}'])
+def test_local_save_allows_missing_or_empty_library(app_test, tmp_path, contents):
+    project_file = tmp_path / "projects.json"
+    if contents is None:
+        project_file.unlink()
+    else:
+        project_file.write_bytes(contents)
+    app_test.selectbox(key="project_selector").select("QA Second").run()
+    app_test.text_input(key="project_next_action").set_value("Verify test lease")
+    click(app_test, "Save changes")
+
+    assert json.loads(project_file.read_text())["QA Second"]["next_action"] == "Verify test lease"
+    assert "_storage_error" not in app_test.session_state
+
+
 def test_access_score_is_unknown_when_parking_source_is_missing(app_test):
     at = app_test
     at.session_state["qa_retail_outage"] = True
