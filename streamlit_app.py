@@ -2475,7 +2475,8 @@ with st.expander("Portfolio · comparison & project pipeline", expanded=False):
 
         for pipeline_name in comparison_df["Project"].tolist():
             pipeline_project = saved_projects[pipeline_name]
-            pipeline_key = re.sub(r"[^A-Za-z0-9_-]+", "_", pipeline_name)
+            # Retain each distinct library name without depending on row order.
+            pipeline_key = pipeline_name.encode("utf-8").hex()
             current_pipeline_stage = pipeline_project.get("stage", "Screening")
             if current_pipeline_stage not in PROJECT_STAGE_OPTIONS:
                 current_pipeline_stage = "Screening"

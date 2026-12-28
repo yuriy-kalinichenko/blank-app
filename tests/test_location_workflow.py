@@ -11,11 +11,17 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture
-def app_test(tmp_path, monkeypatch):
+def project_names():
+    return ("QA Second",)
+
+
+@pytest.fixture
+def app_test(tmp_path, monkeypatch, project_names):
     monkeypatch.syspath_prepend(str(ROOT))
     from project_library import default_project_library
     projects = default_project_library()
-    projects["QA Second"] = {**next(iter(projects.values())), "location": "Tirana"}
+    for name in project_names:
+        projects[name] = {**next(iter(projects.values())), "location": "Tirana", "next_action": f"Review {name}"}
     (tmp_path / "projects.json").write_text(json.dumps(projects))
     source = (ROOT / "streamlit_app.py").read_text()
     providers = '''
@@ -109,6 +115,27 @@ def test_selected_project_pipeline_save_preserves_economics(app_test):
     before = dict(at.session_state["project_library"][name])
     click(at, "Save")
     assert at.session_state["project_library"][name]["annual_sales"] == before["annual_sales"]
+
+
+@pytest.mark.parametrize(
+    "project_names",
+    [("QA North", "QA_North"), ("Київ", "Львів")],
+    ids=["space-and-underscore", "non-latin-names"],
+)
+def test_pipeline_saves_only_the_selected_row_with_similar_names(app_test, project_names, tmp_path):
+    name, other = project_names
+    action = next(
+        item for item in app_test.text_input
+        if (item.key or "").startswith("pipeline_action__") and item.value == f"Review {name}"
+    )
+    action.set_value("Check loading access")
+    key_suffix = action.key.removeprefix("pipeline_action__")
+    app_test.button(key=f"pipeline_save__{key_suffix}").click().run()
+
+    assert not app_test.exception
+    saved = json.loads((tmp_path / "projects.json").read_text())
+    assert saved[name]["next_action"] == "Check loading access"
+    assert saved[other]["next_action"] == f"Review {other}"
 
 
 def test_economics_matches_independent_baseline_and_fallbacks_are_labelled(app_test):
