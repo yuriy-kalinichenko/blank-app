@@ -257,6 +257,24 @@ def geocode_location(query, feature_type=None):
     }
 
 
+def deduplicate_osm_retail_rows(rows):
+    """Collapse co-located objects without merging distinct outlets of a chain."""
+    unique = {}
+    for row in rows:
+        name = (row.get("name") or "").strip().casefold()
+        category = row.get("shop") or row.get("amenity") or row.get("landuse") or row.get("building") or ""
+        lat = row.get("lat")
+        lon = row.get("lon")
+        key = (
+            name,
+            category,
+            round(lat, 4) if lat is not None else None,
+            round(lon, 4) if lon is not None else None,
+        )
+        unique.setdefault(key, row)
+    return list(unique.values())
+
+
 @st.cache_data(ttl=3600)
 def fetch_nearby_retail(lat, lon, radius=3000):
     query = f"""
@@ -287,19 +305,7 @@ def fetch_nearby_retail(lat, lon, radius=3000):
                 "lon": point_lon,
             }
         )
-    # De-duplicate OSM objects that can represent the same real-world place
-    unique = {}
-    for row in rows:
-        name = (row.get("name") or "").strip().lower()
-        category = row.get("shop") or row.get("amenity") or row.get("landuse") or row.get("building") or ""
-        lat_key = round(row.get("lat"), 4) if row.get("lat") is not None else None
-        lon_key = round(row.get("lon"), 4) if row.get("lon") is not None else None
-        if name and name != "unnamed":
-            key = (name, category)
-        else:
-            key = (category, lat_key, lon_key)
-        unique[key] = row
-    return list(unique.values())
+    return deduplicate_osm_retail_rows(rows)
 
 
 @st.cache_data(ttl=3600)
@@ -486,15 +492,7 @@ def fetch_osm_map_retail(lat, lon, radius=3000):
             }
         )
 
-    unique = {}
-    for row in rows:
-        name = (row.get("name") or "").strip().lower()
-        category = row.get("shop") or row.get("amenity") or row.get("landuse") or row.get("building") or ""
-        lat_key = round(row["lat"], 4)
-        lon_key = round(row["lon"], 4)
-        key = (name, category) if name and name != "unnamed" else (category, lat_key, lon_key)
-        unique[key] = row
-    return list(unique.values())
+    return deduplicate_osm_retail_rows(rows)
 
 
 @st.cache_data(ttl=3600)

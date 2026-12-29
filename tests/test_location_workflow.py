@@ -25,7 +25,26 @@ def geocode_location(query):
     lat, lon = (41.328, 19.818) if query == "Tirana" else (50.5, 30.45)
     return {"lat": lat, "lon": lon, "display_name": query}
 
+def run_overpass_query(query):
+    return {"elements": qa_retail_elements()}
+
+def qa_retail_elements():
+    tags = {"brand": "QA Toy Chain", "shop": "toys"}
+    return [
+        {"type": "node", "id": 1, "lat": 50.503, "lon": 30.45, "tags": tags},
+        {"type": "node", "id": 2, "lat": 50.520, "lon": 30.45, "tags": tags},
+        {"type": "node", "id": 3, "lat": 50.50301, "lon": 30.45,
+         "tags": {"brand": " qa toy chain ", "shop": "toys"}},
+    ]
+
+def fetch_osm_map_elements(lat, lon, radius_m):
+    return qa_retail_elements()
+
 def fetch_retail_with_fallback(lat, lon, radius=3000):
+    if st.session_state.get("qa_same_brand_source") == "overpass":
+        return fetch_nearby_retail(lat, lon, radius), "Test Overpass", []
+    if st.session_state.get("qa_same_brand_source") == "map":
+        return fetch_osm_map_retail(lat, lon, radius), "Test Map API", []
     if lat < 45 or st.session_state.get("qa_retail_outage"):
         raise RuntimeError("Test retail provider unavailable")
     return [
@@ -157,3 +176,17 @@ def test_access_metrics_respect_displayed_radius(app_test):
     metrics = {metric.label: metric.value for metric in at.metric}
     assert metrics["Transit stops / 1.5 km"] == "1"
     assert metrics["Named major roads / 1.5 km"] == "1"
+
+
+@pytest.mark.parametrize("provider", ["overpass", "map"])
+def test_same_brand_competitors_appear_as_distinct_branches(app_test, provider):
+    app_test.session_state["qa_same_brand_source"] = provider
+    result = analyze(app_test, "QA Test Location")
+    assert {(row["lat"], row["lon"]) for row in result["retail"]} == {
+        (50.503, 30.45), (50.520, 30.45),
+    }
+    assert len(result["retail"]) == 2
+    metrics = {metric.label: metric.value for metric in app_test.metric}
+    assert metrics["Direct competitors / 1 km"] == "1"
+    assert metrics["Direct competitors / 3 km"] == "2"
+    assert metrics["Nearest direct competitor"] == "0.33 km"
