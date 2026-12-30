@@ -56,6 +56,7 @@ WORLDPOP_URL = "https://api.worldpop.org/v2"
 VALHALLA_ISOCHRONE_URL = "https://valhalla1.openstreetmap.de/isochrone"
 VALHALLA_CLIENT_ID = "jumbo-location-analyzer"
 DRIVE_TIME_MINUTES = (15, 30, 40)
+RETAIL_SCAN_RADIUS_KM = 3
 BUILD_VERSION = "2026-10-15-v1.1-rc3"
 GOLDEN_SEARCH_RADIUS_KM = 20
 _SCREENING_NETWORK = ContextVar("screening_network", default=None)
@@ -708,7 +709,7 @@ def fetch_here_retail(lat, lon, radius=3000, api_key=None):
     return list(unique.values())
 
 
-def fetch_retail_with_fallback(lat, lon, radius=3000):
+def fetch_retail_with_fallback(lat, lon, radius=RETAIL_SCAN_RADIUS_KM * 1000):
     """Try independent providers in order; return real data only, never fabricated values."""
     diagnostics = []
     providers = [
@@ -2896,6 +2897,15 @@ with analysis_slot:
         }
         anchor_types = {"supermarket", "department_store", "mall"}
 
+        # A provider may query a bounding box rather than a circle. Use the
+        # same geographic radius for the map, nearest competitor and totals.
+        nearby_retail = []
+        for item in retail:
+            distance = distance_km(geo["lat"], geo["lon"], item.get("lat"), item.get("lon"))
+            if distance is not None and distance <= RETAIL_SCAN_RADIUS_KM:
+                nearby_retail.append({**item, "distance_km": distance})
+        retail = nearby_retail
+
         map_points = [{"lat": geo["lat"], "lon": geo["lon"], "name": analysis["query"], "selected": True}]
         for item in retail:
             if item.get("lat") is not None and item.get("lon") is not None:
@@ -2915,12 +2925,7 @@ with analysis_slot:
             f"Mapped POIs: {max(len(map_points) - 1, 0)} · Retail source: {retail_source}"
         )
 
-        for item in retail:
-            item["distance_km"] = distance_km(
-                geo["lat"], geo["lon"], item.get("lat"), item.get("lon")
-            )
-
-        direct_competitors = [
+        comp_3km = [
             r for r in retail
             if r.get("shop") in direct_competitor_types
             and (r.get("name") or "").strip().lower() != "unnamed"
@@ -2937,23 +2942,14 @@ with analysis_slot:
         ]
         parking = [r for r in retail if r.get("amenity") == "parking"]
 
-        comp_1km = [r for r in direct_competitors if r.get("distance_km") is not None and r["distance_km"] <= 1]
-        comp_3km = [r for r in direct_competitors if r.get("distance_km") is not None and r["distance_km"] <= 3]
+        comp_1km = [r for r in comp_3km if r["distance_km"] <= 1]
         anchor_1km = [r for r in anchors if r.get("distance_km") is not None and r["distance_km"] <= 1]
         anchor_3km = [r for r in anchors if r.get("distance_km") is not None and r["distance_km"] <= 3]
         parking_1km = [r for r in parking if r.get("distance_km") is not None and r["distance_km"] <= 1]
 
-        nearest_competitor_km = min(
-            [r["distance_km"] for r in direct_competitors if r.get("distance_km") is not None],
-            default=None,
-        )
-        nearest_competitor_name = None
-        if nearest_competitor_km is not None:
-            nearest_match = min(
-                [r for r in direct_competitors if r.get("distance_km") is not None],
-                key=lambda r: r["distance_km"],
-            )
-            nearest_competitor_name = nearest_match.get("name")
+        nearest_match = min(comp_3km, key=lambda row: row["distance_km"], default=None)
+        nearest_competitor_km = nearest_match["distance_km"] if nearest_match else None
+        nearest_competitor_name = nearest_match.get("name") if nearest_match else None
 
         competition_proximity_points = 0
         if nearest_competitor_km is not None:
@@ -3382,9 +3378,9 @@ with analysis_slot:
                 "It is a screening proxy, not a market-share forecast."
             )
 
-            if direct_competitors:
+            if comp_3km:
                 comp_rows = []
-                for item in direct_competitors:
+                for item in comp_3km:
                     dist = item.get("distance_km")
                     comp_rows.append(
                         {

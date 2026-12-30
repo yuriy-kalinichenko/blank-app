@@ -28,6 +28,13 @@ def geocode_location(query):
 def fetch_retail_with_fallback(lat, lon, radius=3000):
     if lat < 45 or st.session_state.get("qa_retail_outage"):
         raise RuntimeError("Test retail provider unavailable")
+    if st.session_state.get("qa_retail_radius"):
+        # Both coordinates fit a 3 km bounding box, but the corner lies
+        # outside the 3 km circle. The fallback provider may return it.
+        items = [{"name": "Outside corner toy store", "lat": lat + 0.024, "lon": lon + 0.030, "shop": "toys"}]
+        if st.session_state["qa_retail_radius"] == "mixed":
+            items.append({"name": "Inside toy store", "lat": lat + 0.018, "lon": lon, "shop": "toys"})
+        return items, "Test Map API bounding box", []
     return [
         {"name": "Kyiv toy store", "lat": lat, "lon": lon, "shop": "toys"},
         {"name": "Kyiv parking", "lat": lat, "lon": lon, "amenity": "parking"},
@@ -53,6 +60,12 @@ def worldpop_population_geojson(*args, **kwargs):
 
 def worldpop_children_geojson(*args, **kwargs):
     raise RuntimeError("Test age provider unavailable")
+
+qa_render_map = render_map
+def render_map(points, **kwargs):
+    if kwargs.get("title") == "Site and nearby retail map":
+        st.session_state["qa_site_map_points"] = points
+    return qa_render_map(points, **kwargs)
 '''
     marker = "for state_key, state_value in BASE_ECON_STATE.items():"
     source = source.replace(marker, providers + "\nSCENARIO_FILE = " + repr(str(tmp_path / "projects.json")) + "\n\n" + marker, 1)
@@ -157,3 +170,27 @@ def test_access_metrics_respect_displayed_radius(app_test):
     metrics = {metric.label: metric.value for metric in at.metric}
     assert metrics["Transit stops / 1.5 km"] == "1"
     assert metrics["Named major roads / 1.5 km"] == "1"
+
+
+@pytest.mark.parametrize(
+    ("source", "expected_count", "expected_nearest", "expected_competitors"),
+    [
+        ("outside_only", "0", "None in 3 km", []),
+        ("mixed", "1", "2.00 km", ["Inside toy store"]),
+    ],
+)
+def test_retail_map_and_competition_use_the_same_three_km_radius(
+    app_test, source, expected_count, expected_nearest, expected_competitors
+):
+    app_test.session_state["qa_retail_radius"] = source
+    analyze(app_test, "QA Test Location")
+    metrics = {metric.label: metric.value for metric in app_test.metric}
+    assert metrics["Direct competitors / 1 km"] == "0"
+    assert metrics["Direct competitors / 3 km"] == expected_count
+    assert metrics["Nearest direct competitor"] == expected_nearest
+    assert [point["name"] for point in app_test.session_state["qa_site_map_points"]] == [
+        "QA Test Location", *expected_competitors,
+    ]
+    competition = next(tab for tab in app_test.tabs if tab.label == "Competition")
+    tables = [table.value for table in competition.dataframe if "Name" in table.value.columns]
+    assert [name for table in tables for name in table["Name"]] == expected_competitors
