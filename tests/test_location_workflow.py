@@ -45,13 +45,23 @@ def fetch_access_with_fallback(lat, lon, radius=1500):
         ], "Test access provider", []
     return [{"name": "Kyiv road", "lat": lat, "lon": lon, "highway": "primary"}], "Test access provider", []
 
-def fetch_drive_time_isochrones(*args, **kwargs):
+def fetch_drive_time_isochrones(lat, lon):
+    if st.session_state.get("qa_routing_live"):
+        return {"type": "FeatureCollection", "features": [
+            {"type": "Feature", "properties": {"minutes": minutes},
+             "geometry": circle_polygon(lat, lon, index + 1)}
+            for index, minutes in enumerate(DRIVE_TIME_MINUTES)
+        ]}
     raise RuntimeError("Test routing provider unavailable")
 
 def worldpop_population_geojson(*args, **kwargs):
+    if st.session_state.get("qa_population_loaded"):
+        return {"total_population": 1000}
     raise RuntimeError("Test population provider unavailable")
 
 def worldpop_children_geojson(*args, **kwargs):
+    if st.session_state.get("qa_population_loaded"):
+        return {"children_population": 200}
     raise RuntimeError("Test age provider unavailable")
 '''
     marker = "for state_key, state_value in BASE_ECON_STATE.items():"
@@ -157,3 +167,31 @@ def test_access_metrics_respect_displayed_radius(app_test):
     metrics = {metric.label: metric.value for metric in at.metric}
     assert metrics["Transit stops / 1.5 km"] == "1"
     assert metrics["Named major roads / 1.5 km"] == "1"
+
+
+@pytest.mark.parametrize(
+    ("routing_live", "demographics_loaded", "expected_status", "expected_coverage"),
+    [
+        (False, True, "Proxy-zone profile", "4 / 7 modules"),
+        (True, True, "Live in drive-time polygons", "7 / 7 modules"),
+        (True, False, "Needs retry", "5 / 7 modules"),
+    ],
+)
+def test_children_coverage_identifies_routing_fallback(
+    app_test, routing_live, demographics_loaded, expected_status, expected_coverage,
+):
+    app_test.session_state["qa_routing_live"] = routing_live
+    app_test.session_state["qa_population_loaded"] = demographics_loaded
+    result = analyze(app_test, "QA Catchment")
+    assert result["drive_time_mode"] == ("live" if routing_live else "proxy")
+    summary = next(
+        table.value for table in app_test.tabs[0].dataframe if "Module" in table.value.columns
+    ).set_index("Module")
+    assert summary.at["Children 0-18", "Status"] == expected_status
+    metrics = {metric.label: metric.value for metric in app_test.metric}
+    assert metrics["Live data coverage"] == expected_coverage
+    assert metrics["Children 0-18 / 15 min"] == ("200" if demographics_loaded else "—")
+    if not routing_live:
+        assert summary.at["Catchment population", "Status"] == "Proxy-zone population"
+        assert any("children 0-18" in item.value.casefold() and "fallback circles" in item.value
+                   for item in app_test.tabs[1].warning)

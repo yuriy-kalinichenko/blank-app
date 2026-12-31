@@ -2985,6 +2985,8 @@ with analysis_slot:
             children_population.get(f"{minutes} min", {}).get("children_population") is not None
             for minutes in DRIVE_TIME_MINUTES
         )
+        population_live = drive_time_live and population_complete
+        children_live = drive_time_live and children_complete
 
         for item in access:
             item["distance_km"] = distance_km(
@@ -3039,10 +3041,10 @@ with analysis_slot:
         live_modules = (
             2
             + (1 if retail_data_ok else 0)
-            + (1 if population_complete else 0)
+            + (1 if population_live else 0)
             + (1 if access_complete else 0)
             + (1 if drive_time_live else 0)
-            + (1 if children_complete else 0)
+            + (1 if children_live else 0)
         )
 
         c1, c2, c3, c4, c5 = st.columns(5)
@@ -3102,7 +3104,9 @@ with analysis_slot:
                     ],
                     [
                         "Children 0-18",
-                        "Live" if children_complete else "Needs retry",
+                        ("Live in drive-time polygons" if children_live else "Proxy-zone profile")
+                        if children_complete
+                        else "Needs retry",
                         "WorldPop age/sex inside the displayed 15/30/40-minute zones",
                     ],
                     ["Traffic & access", "Live proxy" if access_complete else "Needs retry", "OpenStreetMap roads, transit and parking"],
@@ -3279,8 +3283,13 @@ with analysis_slot:
                     )
 
             children_population_errors = analysis.get("children_population_errors", {})
-            if children_complete:
-                st.success("WorldPop age/sex status: children 0-18 loaded for all three catchments.")
+            if children_live:
+                st.success("WorldPop age/sex status: children 0-18 loaded for all three road-network catchments.")
+            elif children_complete:
+                st.warning(
+                    "WorldPop age/sex status: children 0-18 loaded for all three fallback circles. "
+                    "These figures are not for road-network catchments."
+                )
             elif children_population:
                 loaded_labels = ", ".join(sorted(children_population.keys()))
                 st.warning(f"Children profile status: partial data loaded for {loaded_labels}.")
