@@ -124,6 +124,40 @@ def test_economics_matches_independent_baseline_and_fallbacks_are_labelled(app_t
     assert len(at.tabs) == 6
 
 
+@pytest.mark.parametrize("missing", ["area", "rent", "sales", "margin"])
+def test_incomplete_assumptions_do_not_display_commercial_kpis(app_test, missing):
+    at = app_test
+    at.selectbox(key="project_selector").select("QA Second").run()
+    analyze(at, "Tirana")
+    assumptions = {
+        "area": 1000.0, "rent": 10.0, "sales": 1_000_000.0, "margin": 40.0,
+        "capex": 560_000.0, "payroll": 0.0, "utilities": 0.0,
+        "logistics": 0.0, "other_opex": 0.0,
+    }
+    for field, value in assumptions.items():
+        at.number_input(key=f"commercial_{field}__QA_Second").set_value(
+            0.0 if field == missing else value
+        )
+    at.run()
+    assert not at.exception
+    metrics = {metric.label: metric.value for metric in at.tabs[4].metric}
+    assert metrics["Estimated EBITDA"] == "—"
+    assert metrics["EBITDA margin"] == "—"
+    assert metrics["CAPEX payback"] == "—"
+    if missing in {"area", "rent"}:
+        assert metrics["Annual rent"] == metrics["Total fixed OPEX"] == metrics["Occupancy cost"] == "—"
+    if missing in {"sales", "margin"}:
+        assert metrics["Gross profit"] == "—"
+
+    at.number_input(key=f"commercial_{missing}__QA_Second").set_value(assumptions[missing]).run()
+    assert not at.exception
+    metrics = {metric.label: metric.value for metric in at.tabs[4].metric}
+    assert metrics["Annual rent"] == metrics["Total fixed OPEX"] == "€120,000"
+    assert metrics["Estimated EBITDA"] == "€280,000"
+    assert metrics["EBITDA margin"] == "28.0%"
+    assert metrics["CAPEX payback"] == "2.0 years"
+
+
 def test_create_save_load_and_rename_project(app_test):
     at = app_test
     click(at, "＋ New project")
