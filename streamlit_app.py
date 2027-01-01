@@ -3597,20 +3597,29 @@ with analysis_slot:
                             + st.session_state.get("_storage_error", "Export a backup and retry saving.")
                         )
 
-            annual_rent = area * rent * 12
-            gross_profit = annual_sales * gross_margin / 100
-            total_fixed_opex = annual_rent + payroll + utilities + logistics + other_opex
-            ebitda = gross_profit - total_fixed_opex
-
-            sales_density = annual_sales / area if area > 0 else None
-            occupancy_cost = annual_rent / annual_sales * 100 if annual_sales > 0 else None
-            ebitda_margin = ebitda / annual_sales * 100 if annual_sales > 0 else None
-            payback = capex / ebitda if ebitda > 0 and capex > 0 else None
+            # The form uses zero as a placeholder for required assumptions.
+            annual_rent = area * rent * 12 if area > 0 and rent > 0 else None
+            gross_profit = (
+                annual_sales * gross_margin / 100 if annual_sales > 0 and gross_margin > 0 else None
+            )
+            total_fixed_opex = (
+                annual_rent + payroll + utilities + logistics + other_opex
+                if annual_rent is not None
+                else None
+            )
+            assumptions_complete = gross_profit is not None and total_fixed_opex is not None
+            ebitda = gross_profit - total_fixed_opex if assumptions_complete else None
+            sales_density = annual_sales / area if area > 0 and annual_sales > 0 else None
+            occupancy_cost = (
+                annual_rent / annual_sales * 100 if annual_rent is not None and annual_sales > 0 else None
+            )
+            ebitda_margin = ebitda / annual_sales * 100 if ebitda is not None else None
+            payback = capex / ebitda if ebitda is not None and ebitda > 0 and capex > 0 else None
 
             k1, k2, k3, k4 = st.columns(4)
-            k1.metric("Annual rent", f"{currency_symbol}{annual_rent:,.0f}")
-            k2.metric("Gross profit", f"{currency_symbol}{gross_profit:,.0f}")
-            k3.metric("Estimated EBITDA", f"{currency_symbol}{ebitda:,.0f}")
+            k1.metric("Annual rent", f"{currency_symbol}{annual_rent:,.0f}" if annual_rent is not None else "—")
+            k2.metric("Gross profit", f"{currency_symbol}{gross_profit:,.0f}" if gross_profit is not None else "—")
+            k3.metric("Estimated EBITDA", f"{currency_symbol}{ebitda:,.0f}" if ebitda is not None else "—")
             k4.metric(
                 "EBITDA margin",
                 f"{ebitda_margin:.1f}%" if ebitda_margin is not None else "—",
@@ -3629,13 +3638,9 @@ with analysis_slot:
                 "CAPEX payback",
                 f"{payback:.1f} years" if payback is not None else "—",
             )
-            k8.metric("Total fixed OPEX", f"{currency_symbol}{total_fixed_opex:,.0f}")
-
-            assumptions_complete = (
-                area > 0
-                and rent > 0
-                and annual_sales > 0
-                and gross_margin > 0
+            k8.metric(
+                "Total fixed OPEX",
+                f"{currency_symbol}{total_fixed_opex:,.0f}" if total_fixed_opex is not None else "—",
             )
 
             if assumptions_complete:
@@ -3695,8 +3700,8 @@ with analysis_slot:
                     st.success("Base case is EBITDA-positive.")
             else:
                 st.warning(
-                    "Enter at least store area, rent, annual sales and gross margin "
-                    "to activate the scenario analysis."
+                    "Enter store area, rent, annual sales and gross margin to calculate EBITDA "
+                    "and activate the scenario analysis."
                 )
 
         with tab6:
